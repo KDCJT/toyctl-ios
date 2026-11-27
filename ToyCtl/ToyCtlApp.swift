@@ -19,7 +19,7 @@ extension Color {
     static let tcDim   = Color(red: 0.49, green: 0.54, blue: 0.63)
 }
 
-func haptic(_ style: UIImpactFeedbackGenerator.FeedbackType = .medium) {
+func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .medium) {
     UIImpactFeedbackGenerator(style: style).impactOccurred()
 }
 

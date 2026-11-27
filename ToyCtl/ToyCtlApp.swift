@@ -42,7 +42,8 @@ struct SvcItem: Identifiable {
 func protoName(_ p: Int) -> String {
     let names = ["未知", "Lovense", "通用", "MuSe连接型", "SiYu连接型", "Galaku", "Wetoy",
                  "MonsterPub", "Pretty Love", "TryFun", "Magic Motion", "MizzZee", "Youcups",
-                 "Meese", "喜宝", "Ankni", "Svakom", "Hgod", "JoyHub", "Patoo"]
+                 "Meese", "喜宝", "Ankni", "Svakom", "Hgod", "JoyHub", "Patoo",
+                 "MizzZee2", "Magic Motion v1"]
     if p >= 0 && p < names.count { return names[p] }
     return "?"
 }

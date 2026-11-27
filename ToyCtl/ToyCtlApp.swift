@@ -617,7 +617,7 @@ struct SlotTile: View {
             }
             Button { haptic(); bt.rf("cap", slot: i) } label: {
                 Label("捕获", systemImage: "record.circle")
-                    .font(.footnote).fontWeight(.semibold)
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity).frame(height: 34)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.tcPink))
@@ -625,7 +625,7 @@ struct SlotTile: View {
             .buttonStyle(PressStyle())
             Button { haptic(); bt.rf("send", slot: i) } label: {
                 Label("重放", systemImage: "play.fill")
-                    .font(.footnote).fontWeight(.semibold)
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity).frame(height: 34)
                     .background(RoundedRectangle(cornerRadius: 8)

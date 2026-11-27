@@ -588,10 +588,10 @@ struct RfCard: View {
     var body: some View {
         if bt.rfEnabled {
             Panel(title: "433MHz 抓放(8 槽位)", icon: "dot.radiowaves.left.and.right") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                     ForEach(0..<8, id: \.self) { i in SlotTile(bt: bt, i: i) }
                 }
-                Text("点槽位 = 重放 · ● = 捕获 · 🗑 = 删除 · 噪声自动过滤")
+                Text("● 捕获(按住遥控器发 2-3 次) · ▶ 重放 · 噪声自动过滤")
                     .font(.caption2).foregroundColor(.tcDim)
             }
         }
@@ -604,32 +604,47 @@ struct SlotTile: View {
 
     var body: some View {
         let has = bt.rfSlots.count > i && bt.rfSlots[i]
-        VStack(spacing: 6) {
-            ZStack {
-                Circle().fill(has ? Color.tcPink : Color.gray.opacity(0.25))
-                    .frame(width: 30, height: 30)
+        VStack(spacing: 8) {
+            HStack {
+                Text("槽\(i + 1)").font(.subheadline).fontWeight(.bold).foregroundColor(.white)
+                Spacer()
                 if has {
-                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 16)).foregroundColor(.tcPink)
+                } else {
+                    Text("空").font(.caption2).foregroundColor(.tcDim)
                 }
             }
-            Text("槽\(i + 1)").font(.caption).foregroundColor(.white)
-            HStack(spacing: 10) {
-                Button { haptic(); bt.rf("cap", slot: i) } label: {
-                    Image(systemName: "record.circle").font(.system(size: 15)).foregroundColor(.tcPink)
+            Button { haptic(); bt.rf("cap", slot: i) } label: {
+                Label("捕获", systemImage: "record.circle")
+                    .font(.footnote).fontWeight(.semibold)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity).frame(height: 34)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.tcPink))
+            }
+            .buttonStyle(PressStyle())
+            Button { haptic(); bt.rf("send", slot: i) } label: {
+                Label("重放", systemImage: "play.fill")
+                    .font(.footnote).fontWeight(.semibold)
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity).frame(height: 34)
+                    .background(RoundedRectangle(cornerRadius: 8)
+                        .fill(has ? Color.tcCyan : Color.gray.opacity(0.3)))
+            }
+            .buttonStyle(PressStyle())
+            .disabled(!has)
+            if has {
+                Button { haptic(.light); bt.rf("del", slot: i) } label: {
+                    Label("删除", systemImage: "trash")
+                        .font(.caption).foregroundColor(.tcDim)
+                        .frame(maxWidth: .infinity).frame(height: 24)
                 }
-                Button { haptic(); bt.rf("send", slot: i) } label: {
-                    Image(systemName: "play.fill").font(.system(size: 13)).foregroundColor(.tcCyan)
-                }
-                if has {
-                    Button { haptic(.light); bt.rf("del", slot: i) } label: {
-                        Image(systemName: "trash").font(.system(size: 12)).foregroundColor(.gray)
-                    }
-                }
+                .buttonStyle(PressStyle())
             }
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(has ? Color.tcPink.opacity(0.6) : Color.tcLine, lineWidth: 1))
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(has ? Color.tcPink.opacity(0.6) : Color.tcLine, lineWidth: 1))
     }
 }
 

@@ -1,4 +1,4 @@
-// ToyCtl iOS — 功能对齐版(与网页控制台能力一致)
+// ToyCtl iOS — v3 美化版(深色霓虹主题 + 433 槽位实体按键 + 全功能)
 // JSON over BLE, 分帧协议: [0x01][seqId][seqIdx][seqTotal][payload...]
 
 import SwiftUI
@@ -9,6 +9,21 @@ let SVC_UUID = CBUUID(string: "B0B0C0DE-F00D-4A11-B1E5-5EED00000001")
 let CMD_UUID = CBUUID(string: "B0B0C0DE-F00D-4A11-B1E5-5EED00000002")
 let OUT_UUID = CBUUID(string: "B0B0C0DE-F00D-4A11-B1E5-5EED00000003")
 
+// MARK: - 主题色
+extension Color {
+    static let tcBg    = Color(red: 0.04, green: 0.05, blue: 0.08)
+    static let tcPanel = Color(red: 0.09, green: 0.11, blue: 0.15)
+    static let tcLine  = Color(red: 0.16, green: 0.19, blue: 0.26)
+    static let tcPink  = Color(red: 1.00, green: 0.30, blue: 0.55)
+    static let tcCyan  = Color(red: 0.18, green: 0.83, blue: 0.88)
+    static let tcDim   = Color(red: 0.49, green: 0.54, blue: 0.63)
+}
+
+func haptic(_ style: UIImpactFeedbackGenerator.FeedbackType = .medium) {
+    UIImpactFeedbackGenerator(style: style).impactOccurred()
+}
+
+// MARK: - 数据模型
 struct Toy: Identifiable {
     let addr: String; let name: String; let proto: Int; let vib: Int; let rot: Int
     var id: String { addr }
@@ -32,6 +47,7 @@ func protoName(_ p: Int) -> String {
     return "?"
 }
 
+// MARK: - 蓝牙管理
 final class BT: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     @Published var ready = false
     @Published var connected = false
@@ -160,6 +176,8 @@ final class BT: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripher
         send(["t": "hello"])
     }
 
+    func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor ch: CBCharacteristic, error: Error?) {}
+
     func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
         guard ch.uuid == OUT_UUID, let d = ch.value, d.count >= 4, d[0] == 1 else { return }
         let seq = d[1], idx = Int(d[2]), total = Int(d[3])
@@ -246,11 +264,40 @@ final class BT: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripher
     }
 }
 
-// MARK: - 界面
+// MARK: - 界面组件
 
 @main
 struct ToyCtlApp: App {
     var body: some Scene { WindowGroup { ContentView() } }
+}
+
+func cardBg() -> some View { Color.tcPanel }
+
+struct Panel<Content: View>: View {
+    let title: String
+    let icon: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).foregroundColor(.tcPink)
+                Text(title).font(.headline).foregroundColor(.white)
+                Spacer()
+            }
+            content
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.tcPanel))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.tcLine, lineWidth: 1))
+    }
+}
+
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.55 : 1)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+    }
 }
 
 struct ContentView: View {
@@ -258,58 +305,77 @@ struct ContentView: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(spacing: 12) {
-                    if let t = bt.toast {
-                        Text(t).font(.footnote).foregroundColor(.white)
-                            .padding(8).frame(maxWidth: .infinity)
-                            .background(Color.red).cornerRadius(8)
+            ZStack {
+                Color.tcBg.ignoresSafeArea()
+                ScrollView {
+                    VStack(spacing: 12) {
+                        header
+                        if let t = bt.toast {
+                            Text(t).font(.footnote).foregroundColor(.white)
+                                .padding(8).frame(maxWidth: .infinity)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.red))
+                        }
+                        ConnCard(bt: bt)
+                        BcastCard(bt: bt)
+                        RfCard(bt: bt)
+                        RadarCard(bt: bt)
+                        ScanCard(bt: bt)
+                        ToysCard(bt: bt)
+                        RawCard(bt: bt)
+                        WebConsoleCard()
+                        WifiCard(bt: bt)
+                        LogCard(bt: bt)
                     }
-                    ConnCard(bt: bt)
-                    BcastCard(bt: bt)
-                    RadarCard(bt: bt)
-                    ScanCard(bt: bt)
-                    ToysCard(bt: bt)
-                    RawCard(bt: bt)
-                    RfCard(bt: bt)
-                    WebConsoleCard()
-                    WifiCard(bt: bt)
-                    LogCard(bt: bt)
+                    .padding(.horizontal)
                 }
-                .padding(.horizontal)
             }
-            .navigationTitle("ToyCtl")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarHidden(true)
+            .preferredColorScheme(.dark)
         }
         .onAppear { if bt.ready && !bt.connected && !bt.scanning { bt.startScan() } }
     }
-}
 
-private func cardBg() -> some View { Color(.secondarySystemBackground) }
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("ToyCtl").font(.system(size: 26, weight: .heavy)).foregroundColor(.white)
+                Text("多协议玩具控制器").font(.caption).foregroundColor(.tcDim)
+            }
+            Spacer()
+            Image(systemName: "heart.fill")
+                .font(.system(size: 24))
+                .foregroundColor(.tcPink)
+        }
+        .padding(.top, 4)
+    }
+}
 
 struct ConnCard: View {
     @ObservedObject var bt: BT
     var body: some View {
-        VStack(spacing: 8) {
+        Panel(title: "连接", icon: "link") {
             HStack {
-                Circle().fill(bt.connected ? Color.green : Color.red).frame(width: 10, height: 10)
+                Circle().fill(bt.connected ? Color.green : Color.red)
+                    .frame(width: 10, height: 10)
+                    .shadow(color: bt.connected ? .green : .red, radius: 4)
                 Text(bt.connected ? "已连接 ToyCtl" : (bt.ready ? "未连接" : "蓝牙未就绪"))
-                    .font(.subheadline)
+                    .font(.subheadline).foregroundColor(.white)
                 Spacer()
                 if bt.connected {
-                    Button("断开") { bt.disconnect() }.font(.footnote)
+                    Button("断开") { haptic(.light); bt.disconnect() }.font(.footnote)
+                        .foregroundColor(.tcDim)
                 } else {
-                    Button(bt.scanning ? "扫描中…" : "扫描连接") { bt.startScan() }
-                        .font(.footnote).disabled(bt.scanning)
+                    Button(bt.scanning ? "扫描中…" : "扫描连接") { haptic(); bt.startScan() }
+                        .font(.footnote).foregroundColor(.tcPink).disabled(bt.scanning)
                 }
             }
-            Button(action: { bt.send(["t": "stopall"]) }) {
-                Text("⏹ 全部停止").font(.headline).foregroundColor(.white)
-                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+            Button(action: { haptic(.heavy); bt.send(["t": "stopall"]) }) {
+                Label("全部停止", systemImage: "stop.fill")
+                    .font(.headline).foregroundColor(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
             }
-            .background(Color.red).cornerRadius(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.red))
         }
-        .padding().background(cardBg()).cornerRadius(12)
     }
 }
 
@@ -322,19 +388,19 @@ struct BcastCard: View {
     @State private var siyuLevel = 0
 
     private func sendSiyu() {
+        haptic(.light)
         bt.send(["t": "siyu", "motor": siyuMotor, "dir": siyuDir, "speed": siyuLevel])
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("📡 广播控制(无连接 · 一对多)").font(.headline)
+        Panel(title: "广播控制(无连接 · 一对多)", icon: "dot.radiowaves.left.and.right") {
             Picker("家族", selection: $bt.fam) {
                 Text("暮瑟").tag("muse")
                 Text("SiYu(姬欲)").tag("siyu")
                 Text("大广播").tag("omni")
             }
             .pickerStyle(.segmented)
-            .onChange(of: bt.fam) { f in bt.send(["t": "bcast_fam", "fam": f]) }
+            .onChange(of: bt.fam) { f in haptic(.light); bt.send(["t": "bcast_fam", "fam": f]) }
 
             if bt.fam != "siyu" {
                 Picker("通道", selection: $bt.museCh) {
@@ -346,31 +412,31 @@ struct BcastCard: View {
                     Slider(value: Binding(get: { Double(bt.museLevel) },
                                           set: { v in bt.museLevel = Int(v) }),
                            in: 0...9, step: 1,
-                           onEditingChanged: { e in if !e { bt.send(["t": "muse", "level": bt.museLevel, "ch": bt.museCh]) } })
+                           onEditingChanged: { e in if !e { haptic(); bt.send(["t": "muse", "level": bt.museLevel, "ch": bt.museCh]) } })
                     Text(bt.museLevel == 0 ? "停" : "\(bt.museLevel)")
-                        .frame(width: 28).foregroundColor(.pink)
+                        .font(.system(size: 18, weight: .bold)).foregroundColor(.tcPink)
+                        .frame(width: 30)
                 }
-                Button("MuSe 停止广播") { bt.send(["t": "muse", "level": 0, "ch": bt.museCh]) }
-                    .font(.footnote)
-                Text("前缀(每行一个):").font(.caption).foregroundColor(.gray)
+                Button("MuSe 停止广播") { haptic(); bt.send(["t": "muse", "level": 0, "ch": bt.museCh]) }
+                    .font(.footnote).foregroundColor(.tcCyan)
+
+                Text("前缀(每行一个):").font(.caption).foregroundColor(.tcDim)
                 TextEditor(text: $bt.prefixText)
                     .font(.system(.footnote, design: .monospaced))
                     .frame(height: 60)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray.opacity(0.4)))
-                Button("保存前缀") {
-                    let list = bt.prefixText
-                        .components(separatedBy: CharacterSet.newlines.union(.whitespaces))
-                        .filter { $0.count == 16 }
-                    bt.savePrefixes(list)
-                }
-                .font(.footnote)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.tcLine))
+                Button("保存前缀") { haptic(); bt.savePrefixes(bt.prefixText.components(separatedBy: .newlines)) }
+                    .font(.footnote).foregroundColor(.tcPink)
+
                 HStack {
                     TextField("前缀", text: $rawPrefix)
                         .font(.system(.footnote, design: .monospaced))
+                        .textFieldStyle(.roundedBorder)
                     TextField("命令", text: $rawCmd)
                         .font(.system(.footnote, design: .monospaced))
+                        .textFieldStyle(.roundedBorder)
                         .frame(width: 70)
-                    Button("发送") { bt.museRaw(rawPrefix, rawCmd) }.font(.footnote)
+                    Button("发送") { haptic(); bt.museRaw(rawPrefix, rawCmd) }.font(.footnote)
                 }
             }
 
@@ -393,25 +459,9 @@ struct BcastCard: View {
                            in: 0...10, step: 1,
                            onEditingChanged: { e in if !e { sendSiyu() } })
                     Text(siyuLevel == 0 ? "停" : "速\(siyuLevel)")
-                        .frame(width: 34).foregroundColor(.pink)
+                        .font(.system(size: 16, weight: .bold)).foregroundColor(.tcPink)
+                        .frame(width: 36)
                 }
-                Text("马达映射因型号而异(1=振动/旋转, 2=吸吮等), 两个都试试。").font(.caption2).foregroundColor(.gray)
-            }
-        }
-        .padding().background(cardBg()).cornerRadius(12)
-    }
-}
-
-struct SiyuQuick: View {
-    @ObservedObject var bt: BT
-    var body: some View {
-        HStack {
-            Button("SiYu 停") { bt.send(["t": "siyu", "motor": 1, "dir": 0, "speed": 0]) }
-                .font(.footnote)
-            Spacer()
-            ForEach(1...3, id: \.self) { v in
-                Button("速\(v)") { bt.send(["t": "siyu", "motor": 1, "dir": 1, "speed": v]) }
-                    .font(.footnote)
             }
         }
     }
@@ -420,81 +470,81 @@ struct SiyuQuick: View {
 struct RadarCard: View {
     @ObservedObject var bt: BT
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("🎯 玩具雷达").font(.headline)
+        Panel(title: "玩具雷达", icon: "antenna.radiowaves.left.and.right") {
             Toggle("雷达模式(周期扫描)", isOn: Binding(
                 get: { bt.radarOn },
-                set: { v in bt.radarOn = v; bt.setRadar(v, bt.radarAc) }))
+                set: { v in haptic(.light); bt.radarOn = v; bt.setRadar(v, bt.radarAc) }))
+                .foregroundColor(.white)
             Toggle("自动连接已知玩具", isOn: Binding(
                 get: { bt.radarAc },
-                set: { v in bt.radarAc = v; bt.setRadar(bt.radarOn, v) }))
-            Text("GATT 型玩具自动发现; 纯广播型只听不发射, 用广播面板控制。").font(.caption).foregroundColor(.gray)
+                set: { v in haptic(.light); bt.radarAc = v; bt.setRadar(bt.radarOn, v) }))
+                .foregroundColor(.white)
+            Text("GATT 型玩具自动发现; 纯广播型只听不发射, 用广播面板控制。")
+                .font(.caption2).foregroundColor(.tcDim)
         }
-        .padding().background(cardBg()).cornerRadius(12)
     }
 }
 
 struct ScanCard: View {
     @ObservedObject var bt: BT
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        Panel(title: "BLE 设备", icon: "magnifyingglass") {
             HStack {
-                Text("🛰 BLE 设备").font(.headline)
+                Text("先连接 ToyCtl, 再扫描(约 5 秒)").font(.caption2).foregroundColor(.tcDim)
                 Spacer()
-                Button("扫描") { bt.send(["t": "scan"]) }.font(.footnote)
+                Button("扫描") { haptic(); bt.send(["t": "scan"]) }.font(.footnote).foregroundColor(.tcPink)
             }
-            Text("需先在上方蓝牙连接 ToyCtl, 点扫描后约 5 秒出结果; 扫描期间广播短暂变弱。")
-                .font(.caption2).foregroundColor(.gray)
             ForEach(bt.scanResults) { e in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(e.name.isEmpty ? "(未命名)" : e.name).font(.subheadline)
-                        Text("\(e.addr) · \(e.rssi)dBm").font(.caption2).foregroundColor(.gray)
+                        Text(e.name.isEmpty ? "(未命名)" : e.name).font(.subheadline).foregroundColor(.white)
+                        Text("\(e.addr) · \(e.rssi)dBm").font(.caption2).foregroundColor(.tcDim)
                     }
                     Spacer()
-                    Text(protoName(e.proto)).font(.caption2).foregroundColor(.blue)
-                    Button("连接") { bt.connectDevice(e.addr) }.font(.caption2)
+                    Text(protoName(e.proto)).font(.caption2).foregroundColor(.tcCyan)
+                    Button("连接") { haptic(); bt.connectDevice(e.addr) }
+                        .font(.caption).foregroundColor(.tcPink)
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, 3)
             }
         }
-        .padding().background(cardBg()).cornerRadius(12)
     }
 }
 
 struct ToysCard: View {
     @ObservedObject var bt: BT
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("🔗 已连接玩具").font(.headline)
+        Panel(title: "已连接玩具", icon: "heart") {
             if bt.toys.isEmpty {
-                Text("(无)").font(.caption).foregroundColor(.gray)
+                Text("(无 — 扫描连接或开雷达)").font(.caption).foregroundColor(.tcDim)
             }
             ForEach(bt.toys) { t in
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(t.name.isEmpty ? t.addr : t.name).font(.subheadline)
-                        Text(protoName(t.proto)).font(.caption2).foregroundColor(.blue)
+                        Text(t.name.isEmpty ? t.addr : t.name).font(.subheadline).foregroundColor(.white)
+                        Text(protoName(t.proto)).font(.caption2).foregroundColor(.tcCyan)
                         Spacer()
-                        Button("断开") { bt.disconnectDevice(t.addr) }.font(.caption2)
-                        Button("停") { bt.send(["t": "cmd", "addr": t.addr, "vib": 0, "rot": 0]) }
-                            .font(.caption2)
+                        Button("断开") { haptic(.light); bt.disconnectDevice(t.addr) }.font(.caption2).foregroundColor(.tcDim)
+                        Button("停") { haptic(); bt.send(["t": "cmd", "addr": t.addr, "vib": 0, "rot": 0]) }
+                            .font(.caption2).foregroundColor(.red)
                     }
                     Slider(value: Binding(get: { Double(t.vib) },
                                           set: { v in bt.updateToy(t.addr, vib: Int(v)) }),
                            in: 0...100,
-                           onEditingChanged: { e in if !e { bt.sendToyVib(t.addr) } })
+                           onEditingChanged: { e in if !e { haptic(); bt.sendToyVib(t.addr) } })
+                        .accentColor(.tcPink)
                     if t.proto == 1 || t.proto == 4 || t.proto == 10 {
                         Slider(value: Binding(get: { Double(t.rot) },
                                               set: { v in bt.updateToy(t.addr, rot: Int(v)) }),
                                in: 0...100,
-                               onEditingChanged: { e in if !e { bt.sendToyRot(t.addr) } })
+                               onEditingChanged: { e in if !e { haptic(); bt.sendToyRot(t.addr) } })
+                            .accentColor(.tcCyan)
                     }
                 }
-                .padding(8).background(Color(.tertiarySystemBackground)).cornerRadius(8)
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.3)))
             }
         }
-        .padding().background(cardBg()).cornerRadius(12)
     }
 }
 
@@ -506,16 +556,13 @@ struct RawCard: View {
     @State private var selChar = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("🧪 原始 GATT 测试器").font(.headline)
+        Panel(title: "原始 GATT 测试器", icon: "wrench.and.screwdriver") {
             Picker("设备", selection: $selAddr) {
                 if bt.toys.isEmpty { Text("(无)").tag("") }
-                ForEach(bt.toys) { t in
-                    Text(t.name.isEmpty ? t.addr : t.name).tag(t.addr)
-                }
+                ForEach(bt.toys) { t in Text(t.name.isEmpty ? t.addr : t.name).tag(t.addr) }
             }
             .frame(maxWidth: .infinity)
-            Button("读取服务") { bt.requestServices(selAddr) }.font(.footnote)
+            Button("读取服务") { haptic(); bt.requestServices(selAddr) }.font(.footnote).foregroundColor(.tcCyan)
             Picker("特征", selection: $selChar) {
                 if bt.services.isEmpty { Text("(未读取)").tag("") }
                 ForEach(bt.services) { s in
@@ -527,40 +574,62 @@ struct RawCard: View {
             HStack {
                 TextField("HEX 如 AA55", text: $hex)
                     .font(.system(.footnote, design: .monospaced))
-                Toggle("带响应", isOn: $wresp).font(.caption)
-                Button("写入") { bt.rawWrite(selAddr, selChar, hex, wresp) }.font(.footnote)
+                    .textFieldStyle(.roundedBorder)
+                Toggle("响应", isOn: $wresp).font(.caption)
+                Button("写入") { haptic(); bt.rawWrite(selAddr, selChar, hex, wresp) }.font(.footnote).foregroundColor(.tcPink)
             }
-            Text("未知玩具: 连接 → 读取服务 → 选可写特征 → 试 00-FF / AA55 等字节").font(.caption2).foregroundColor(.gray)
         }
-        .padding().background(cardBg()).cornerRadius(12)
     }
 }
 
 struct RfCard: View {
     @ObservedObject var bt: BT
-    @State private var slot = 0
 
     var body: some View {
         if bt.rfEnabled {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("📻 433MHz 抓取/重放(8 槽位)").font(.headline)
-                Picker("槽位", selection: $slot) {
-                    ForEach(1...8, id: \.self) { n in
-                        Text("槽\(n)\(bt.rfSlots.count > n - 1 && bt.rfSlots[n - 1] ? " ✓" : "")").tag(n - 1)
+            Panel(title: "433MHz 抓放(8 槽位)", icon: "dot.radiowaves.left.and.right") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 10)], spacing: 10) {
+                    ForEach(0..<8, id: \.self) { i in SlotTile(bt: bt, i: i) }
+                }
+                Text("点槽位 = 重放 · ● = 捕获 · 🗑 = 删除 · 噪声自动过滤")
+                    .font(.caption2).foregroundColor(.tcDim)
+            }
+        }
+    }
+}
+
+struct SlotTile: View {
+    @ObservedObject var bt: BT
+    let i: Int
+
+    var body: some View {
+        let has = bt.rfSlots.count > i && bt.rfSlots[i]
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().fill(has ? Color.tcPink : Color.gray.opacity(0.25))
+                    .frame(width: 30, height: 30)
+                if has {
+                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundColor(.white)
+                }
+            }
+            Text("槽\(i + 1)").font(.caption).foregroundColor(.white)
+            HStack(spacing: 10) {
+                Button { haptic(); bt.rf("cap", slot: i) } label: {
+                    Image(systemName: "record.circle").font(.system(size: 15)).foregroundColor(.tcPink)
+                }
+                Button { haptic(); bt.rf("send", slot: i) } label: {
+                    Image(systemName: "play.fill").font(.system(size: 13)).foregroundColor(.tcCyan)
+                }
+                if has {
+                    Button { haptic(.light); bt.rf("del", slot: i) } label: {
+                        Image(systemName: "trash").font(.system(size: 12)).foregroundColor(.gray)
                     }
                 }
-                .pickerStyle(.segmented)
-                HStack {
-                    Button("捕获") { bt.rf("cap", slot: slot) }.font(.footnote)
-                    Button("重放×3") { bt.rf("send", slot: slot) }.font(.footnote)
-                    Button("删除") { bt.rf("del", slot: slot) }.font(.footnote)
-                }
-                Text("状态: \(bt.rfCapturing ? "捕获中(噪声自动过滤)…" : "空闲") · 槽位: \(bt.rfSlots.map { $0 ? "✓" : "—" }.joined())")
-                    .font(.caption).foregroundColor(.gray)
-                Text("每槽: 捕获 → 按住遥控器发 2-3 次 → 变 ✓ → 重放。").font(.caption2).foregroundColor(.gray)
             }
-            .padding().background(cardBg()).cornerRadius(12)
         }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(has ? Color.tcPink.opacity(0.6) : Color.tcLine, lineWidth: 1))
     }
 }
 
@@ -569,35 +638,31 @@ struct WebConsoleCard: View {
     @State private var open = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("🌐 网页控制台(全功能)").font(.headline)
-            Text("需手机连上 ESP32 热点 ToyCtl-xxx 或同一路由器; 蓝牙直连模式下网页不可达。")
-                .font(.caption).foregroundColor(.gray)
+        Panel(title: "网页控制台(全功能)", icon: "globe") {
+            Text("需连 ESP32 热点 ToyCtl-xxx 或同一路由器; 蓝牙直连模式下不可达。")
+                .font(.caption).foregroundColor(.tcDim)
             HStack {
                 TextField("URL", text: $urlText)
                     .font(.system(.footnote, design: .monospaced))
                     .textFieldStyle(.roundedBorder)
-                Button(open ? "收起" : "打开") { open.toggle() }.font(.footnote)
+                Button(open ? "收起" : "打开") { haptic(); open.toggle() }.font(.footnote)
             }
             if open {
                 WebView(url: URL(string: urlText) ?? URL(string: "http://192.168.4.1")!)
                     .frame(height: 460)
-                    .border(Color.gray.opacity(0.3))
+                    .border(Color.tcLine)
             }
         }
-        .padding().background(cardBg()).cornerRadius(12)
     }
 }
 
 struct WebView: UIViewRepresentable {
     let url: URL
-
     func makeUIView(context: Context) -> WKWebView {
         let wv = WKWebView()
         wv.load(URLRequest(url: url))
         return wv
     }
-
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
@@ -607,27 +672,25 @@ struct WifiCard: View {
     @State private var pass = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("📶 WiFi(可选)").font(.headline)
+        Panel(title: "WiFi(可选)", icon: "wifi") {
             HStack {
                 TextField("SSID", text: $ssid)
                 SecureField("密码", text: $pass)
-                Button("保存") { bt.saveWifi(ssid, pass) }.font(.footnote)
+                Button("保存") { haptic(); bt.saveWifi(ssid, pass) }.font(.footnote)
             }
         }
-        .padding().background(cardBg()).cornerRadius(12)
     }
 }
 
 struct LogCard: View {
     @ObservedObject var bt: BT
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("📜 日志").font(.headline)
-            ForEach(bt.logs.prefix(20), id: \.self) {
-                Text($0).font(.caption2).foregroundColor(.gray)
+        Panel(title: "日志", icon: "doc.text.magnifyingglass") {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(bt.logs.prefix(20), id: \.self) {
+                    Text($0).font(.system(.caption2, design: .monospaced)).foregroundColor(.tcDim)
+                }
             }
         }
-        .padding().background(cardBg()).cornerRadius(12)
     }
 }

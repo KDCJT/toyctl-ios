@@ -49,6 +49,7 @@ final class BT: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripher
     @Published var rfCapturing = false
     @Published var rfHasFrame = false
     @Published var rfEdges = 0
+    @Published var rfSlots: [Bool] = Array(repeating: false, count: 8)
     @Published var logs: [String] = []
     @Published var toast: String?
 
@@ -111,7 +112,11 @@ final class BT: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripher
     func savePrefixes(_ list: [String]) { send(["t": "muse_prefixes", "list": list]) }
     func museRaw(_ prefix: String, _ cmd: String) { send(["t": "muse_raw", "prefix": prefix, "cmd": cmd]) }
     func setRadar(_ on: Bool, _ ac: Bool) { send(["t": "radar", "on": on, "autoconnect": ac]) }
-    func rf(_ action: String) { send(["t": "rf433", "a": action]) }
+    func rf(_ action: String, slot: Int? = nil) {
+        var cmd: [String: Any] = ["t": "rf433", "a": action]
+        if let s = slot { cmd["slot"] = s }
+        send(cmd)
+    }
     func requestServices(_ addr: String) { send(["t": "services", "addr": addr]) }
     func rawWrite(_ addr: String, _ cuuid: String, _ hex: String, _ wresp: Bool) {
         send(["t": "raw", "addr": addr, "cuuid": cuuid, "hex": hex, "wresp": wresp])
@@ -206,6 +211,13 @@ final class BT: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripher
                 rfCapturing = (rf["capturing"] as? Bool) ?? false
                 rfHasFrame = (rf["hasFrame"] as? Bool) ?? false
                 rfEdges = rf["edges"] as? Int ?? 0
+                if let sl = rf["slots"] as? [[String: Any]] {
+                    var flags = Array(repeating: false, count: 8)
+                    for (i, item) in sl.enumerated() where i < 8 {
+                        flags[i] = (item["h"] as? Bool) ?? false
+                    }
+                    rfSlots = flags
+                }
             }
         case "scandone":
             if let list = m["list"] as? [[String: Any]] {
@@ -526,17 +538,26 @@ struct RawCard: View {
 
 struct RfCard: View {
     @ObservedObject var bt: BT
+    @State private var slot = 0
+
     var body: some View {
         if bt.rfEnabled {
             VStack(alignment: .leading, spacing: 8) {
-                Text("📻 433MHz 抓取/重放").font(.headline)
-                HStack {
-                    Button("捕获") { bt.rf("cap") }.font(.footnote)
-                    Button("重放×3") { bt.rf("send") }.font(.footnote)
-                    Button("清除") { bt.rf("clear") }.font(.footnote)
+                Text("📻 433MHz 抓取/重放(8 槽位)").font(.headline)
+                Picker("槽位", selection: $slot) {
+                    ForEach(1...8, id: \.self) { n in
+                        Text("槽\(n)\(bt.rfSlots.count > n - 1 && bt.rfSlots[n - 1] ? " ✓" : "")").tag(n - 1)
+                    }
                 }
-                Text("状态: \(bt.rfCapturing ? "捕获中…" : "空闲") · 抓到帧: \(bt.rfHasFrame ? "是" : "否") · 边沿: \(bt.rfEdges)")
+                .pickerStyle(.segmented)
+                HStack {
+                    Button("捕获") { bt.rf("cap", slot: slot) }.font(.footnote)
+                    Button("重放×3") { bt.rf("send", slot: slot) }.font(.footnote)
+                    Button("删除") { bt.rf("del", slot: slot) }.font(.footnote)
+                }
+                Text("状态: \(bt.rfCapturing ? "捕获中(噪声自动过滤)…" : "空闲") · 槽位: \(bt.rfSlots.map { $0 ? "✓" : "—" }.joined())")
                     .font(.caption).foregroundColor(.gray)
+                Text("每槽: 捕获 → 按住遥控器发 2-3 次 → 变 ✓ → 重放。").font(.caption2).foregroundColor(.gray)
             }
             .padding().background(cardBg()).cornerRadius(12)
         }
